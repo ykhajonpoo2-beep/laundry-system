@@ -509,15 +509,55 @@ if (machineLoaded && !program) {
       ราคา {program.price} บาท
     </p>
 
-    <div
+
+    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-gray-700">
+      <p className="font-semibold">
+        ข้อมูลสำคัญก่อนชำระเงิน
+      </p>
+      <p className="mt-1">
+        หากชำระเงินแล้วเครื่องไม่เริ่มทำงาน หรือไม่สามารถให้บริการได้
+        กรุณาติดต่อร้านพร้อมแจ้งหมายเลขเครื่อง วันและเวลา จำนวนเงิน
+        และหลักฐานการชำระเงิน
+      </p>
+      <p className="mt-1">
+        ร้านจะตรวจสอบรายการชำระเงินและสถานะเครื่องเป็นรายกรณี
+        หากไม่สามารถให้บริการได้ ร้านจะแจ้งแนวทางแก้ไข
+        หรือพิจารณาการคืนเงินตามข้อเท็จจริงและเงื่อนไขที่เกี่ยวข้อง
+        ทั้งนี้ไม่มีการรับประกันว่าจะได้รับเงินคืนโดยอัตโนมัติ
+      </p>
+      <p className="mt-2">
+        ติดต่อร้าน: 080-747-4085 หรือ 085-677-1876
+      </p>
+      <a
+        href="/service-policy"
+        className="mt-2 inline-block text-blue-700 underline"
+      >
+        อ่านโยบายความรับผิดชอบเกี่ยวกับเสื้อผ้าและการใช้เครื่อง
+      </a>
+      <a
+        href="/business-policy"
+        className="mt-2 ml-3 inline-block text-blue-700 underline"
+      >
+        อ่านเงื่อนไขการยกเลิกและการคืนเงิน
+      </a>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+        <a href="/privacy-policy" className="text-blue-700 underline">
+          นโยบายความเป็นส่วนตัว
+        </a>
+        <a href="/terms" className="text-blue-700 underline">
+          ข้อกำหนดการใช้บริการ
+        </a>
+      </div>
+    </div>
+<div
       id="qr-area"
-      className="border-2 border-dashed h-60 flex items-center justify-center mb-4"
+      className="border-2 border-dashed h-80 flex items-center justify-center mb-4 overflow-hidden p-2"
     >
       {qrCodeUrl ? (
         <img
           src={qrCodeUrl}
           alt="PromptPay QR"
-          className="w-full max-w-xs"
+          className="w-full max-w-xs max-h-full object-contain"
         />
       ) : (
         <p>กำลังสร้าง QR...</p>

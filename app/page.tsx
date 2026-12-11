@@ -97,7 +97,7 @@ const getSizeLabel = (m: Machine) => {
     <main className="min-h-screen bg-gray-200 p-4">
       <div className="flex items-center justify-between">
   <div className="flex items-center gap-2">
-    <h1>ร้านซัก</h1>
+    <h1>ร้านซักด่วน 20</h1>
 
     {isAdmin && (
       <span className="text-xs font-bold text-orange-600 border border-orange-300 rounded px-2 py-1">
@@ -316,6 +316,26 @@ onClick={() => {
           );
         })}
       </div>
+      <footer className="mt-8 border-t border-gray-300 pt-5 pb-4 text-sm text-gray-600">
+        <div className="text-center space-y-2">
+          <p className="font-bold text-gray-800">ซักด่วน 20</p>
+          <p>ตลาดสวัสดิการมณฑลทหารบกที่ 24 ถนนทหาร</p>
+          <p>อำเภอเมืองอุดรธานี จังหวัดอุดรธานี 41000</p>
+          <p>
+            ติดต่อ:
+            <a href="tel:0807474085" className="text-blue-600 underline ml-1">080-747-4085</a>
+            <span className="mx-1">/</span>
+            <a href="tel:0856771876" className="text-blue-600 underline">085-677-1876</a>
+          </p>
+          <p className="pt-1">อีเมล: <a href="mailto:Laundry20thb@gmail.com" className="text-blue-600 underline">Laundry20thb@gmail.com</a></p>
+          <nav className="flex flex-wrap justify-center gap-x-4 gap-y-2 pt-2">
+            <a href="/business-policy" className="text-blue-600 underline">นโยบายร้านค้า</a>
+            <a href="/service-policy" className="text-blue-600 underline">รายละเอียดบริการและราคา</a>
+            <a href="/privacy-policy" className="text-blue-600 underline">นโยบายความเป็นส่วนตัว</a>
+            <a href="/terms" className="text-blue-600 underline">ข้อกำหนดการใช้บริการ</a>
+          </nav>
+        </div>
+      </footer>
     </main>
   );
 }

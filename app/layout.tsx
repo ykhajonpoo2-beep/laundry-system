@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Laundry QR Payment System",
-  description: "Smart laundry payment",
+  title: "ซักด่วน 20 | ร้านซักผ้าหยอดเหรียญ",
+  description: "บริการซักและอบผ้า ตลาดสวัสดิการมณฑลทหารบกที่ 24 จังหวัดอุดรธานี",
 };
 
 export default function RootLayout({
