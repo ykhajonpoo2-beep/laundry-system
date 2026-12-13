@@ -14,6 +14,7 @@ type Machine = {
 
   waitingPayment?: boolean;
   paymentRemain?: number;
+  paymentExpireAt?: number | null;
   paymentProgram?: number;
   esp32Online?: boolean;
   esp32LastSeenAt?: number | null;
@@ -23,6 +24,7 @@ type Machine = {
 export default function HomePage() {
   const router = useRouter();
   const [machines, setMachines] = useState<Machine[]>([]);
+  const [clockNow, setClockNow] = useState(Date.now());
 const [isAdmin, setIsAdmin] = useState(false);
   const fetchMachines = async () => {
     try {
@@ -64,14 +66,22 @@ const handleAdminLogout = async () => {
   }
 };
   useEffect(() => {
+    const timer = setInterval(() => {
+      setClockNow(Date.now());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     fetchMachines();
-    const i = setInterval(fetchMachines, 3000);
+    const i = setInterval(fetchMachines, 15000);
     return () => clearInterval(i);
   }, []);
 
   const getTime = (m: Machine) => {
     if (m.status === "running" && m.endTime) {
-      return Math.max(0, Math.floor((m.endTime - Date.now()) / 1000));
+      return Math.max(0, Math.floor((m.endTime - clockNow) / 1000));
     }
 
     if (m.status === "paused" && m.remainingTime) {
@@ -81,6 +91,16 @@ const handleAdminLogout = async () => {
     return 0;
   };
 
+  const getPaymentTime = (m: Machine) => {
+    if (m.paymentExpireAt != null) {
+      return Math.max(
+        0,
+        Math.floor((m.paymentExpireAt - clockNow) / 1000)
+      );
+    }
+
+    return m.paymentRemain ?? 0;
+  };
   const isWasher = (m: Machine) => m.machineType === "washer";
 const getSizeLabel = (m: Machine) => {
   if (m.machineType === "dryer") return "Dryer S";
@@ -263,7 +283,7 @@ onClick={() => {
 🕒
 {Math.floor(
   (waiting
-    ? m.paymentRemain ?? 0
+    ? getPaymentTime(m)
     : getTime(m)
   ) / 60
 )
@@ -272,7 +292,7 @@ onClick={() => {
 :
 {(
   (waiting
-    ? m.paymentRemain ?? 0
+    ? getPaymentTime(m)
     : getTime(m)
   ) % 60
 )

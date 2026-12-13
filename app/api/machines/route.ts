@@ -47,6 +47,7 @@ export async function GET() {
   program: m.program ?? 0,
   waitingPayment: false,
   paymentRemain: 0,
+  paymentExpireAt: null,
   timeLeft,
 };
     }).filter(Boolean);
@@ -77,6 +78,7 @@ for (const s of sessions) {
 
   if (machine.status === "available") {
     machine.waitingPayment = true;
+    machine.paymentExpireAt = new Date(s.uiExpireAt).getTime();
 
     machine.paymentRemain = Math.floor(
       (new Date(s.uiExpireAt).getTime() - Date.now()) /
@@ -98,7 +100,7 @@ const responseMachines = machines.map((m: any) => {
   return {
     ...m,
     esp32LastSeenAt: lastSeenAt,
-    esp32Online: elapsed !== null && elapsed >= 0 && elapsed < 15000,
+    esp32Online: elapsed !== null && elapsed >= 0 && elapsed < 120000,
   };
 });
 
