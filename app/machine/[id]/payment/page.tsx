@@ -61,19 +61,50 @@ const canShowQR = machineLoaded && lidClosed;
   // TIMER
   // ----------------------
   const saveQR = async () => {
-  const element = document.getElementById("qr-area");
+    if (!chargeId) {
+      alert("ไม่พบหมายเลขรายการชำระเงิน");
+      return;
+    }
 
-  if (!element) return;
+    try {
+      const params = new URLSearchParams({
+        machineId: String(id),
+        chargeId,
+      });
 
-  const html2canvas = (await import("html2canvas")).default;
+      const response = await fetch(
+        `/api/omise/qr-image?${params.toString()}`,
+        { cache: "no-store" }
+      );
 
-  const canvas = await html2canvas(element);
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || "ไม่สามารถดาวน์โหลด QR ได้");
+      }
 
-  const link = document.createElement("a");
-  link.download = `qr-machine-${id}.png`;
-  link.href = canvas.toDataURL();
-  link.click();
-};
+      const blob = await response.blob();
+      const contentType = response.headers.get("content-type") || "";
+      const extension = contentType.includes("svg")
+        ? "svg"
+        : contentType.includes("png")
+          ? "png"
+          : "jpg";
+
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = objectUrl;
+      link.download = `qr-machine-${id}.${extension}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      console.error("Save QR error:", error);
+      alert(error instanceof Error ? error.message : "บันทึก QR ไม่สำเร็จ");
+    }
+  };
   // ----------------------
   // CHECK LID
   // ----------------------
