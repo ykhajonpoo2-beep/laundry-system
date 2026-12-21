@@ -84,17 +84,15 @@ const canShowQR = machineLoaded && lidClosed;
 
       const blob = await response.blob();
       const contentType = response.headers.get("content-type") || "";
-      const extension = contentType.includes("svg")
-        ? "svg"
-        : contentType.includes("png")
-          ? "png"
-          : "jpg";
+      if (!contentType.toLowerCase().includes("image/png")) {
+        throw new Error("ไฟล์ QR ที่ได้รับไม่ใช่ PNG");
+      }
 
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
 
       link.href = objectUrl;
-      link.download = `qr-machine-${id}.${extension}`;
+      link.download = `qr-machine-${id}.png`;
       document.body.appendChild(link);
       link.click();
       link.remove();

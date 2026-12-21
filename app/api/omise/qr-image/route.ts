@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
+import sharp from "sharp";
 import clientPromise from "@/lib/mongodb";
 
 export const runtime = "nodejs";
@@ -6,7 +7,6 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-
     const machineId = Number(searchParams.get("machineId"));
     const chargeId = searchParams.get("chargeId") || "";
 
@@ -40,7 +40,6 @@ export async function GET(req: Request) {
     }
 
     const downloadUrl = new URL(session.qrCodeUrl);
-
     const pathMatch = downloadUrl.pathname.match(
       /^\/charges\/([^/]+)\/documents\/([^/]+)\/downloads\/([^/]+)$/
     );
@@ -61,7 +60,6 @@ export async function GET(req: Request) {
     }
 
     const secretKey = process.env.OMISE_SECRET_KEY;
-
     if (!secretKey) {
       console.error("OMISE_SECRET_KEY is not configured");
       return NextResponse.json(
@@ -96,15 +94,9 @@ export async function GET(req: Request) {
       upstream.headers.get("content-type") || ""
     ).split(";")[0].trim().toLowerCase();
 
-    const extensions: Record<string, string> = {
-      "image/svg+xml": "svg",
-      "image/png": "png",
-      "image/jpeg": "jpg",
-    };
-
-    const extension = extensions[contentType];
-
-    if (!extension) {
+    if (
+      !["image/svg+xml", "image/png", "image/jpeg"].includes(contentType)
+    ) {
       console.error("Unexpected Omise QR content type:", contentType);
       return NextResponse.json(
         { success: false, error: "รูปแบบไฟล์ QR จาก Omise ไม่รองรับ" },
@@ -112,28 +104,41 @@ export async function GET(req: Request) {
       );
     }
 
-    const image = await upstream.arrayBuffer();
+    const sourceImage = Buffer.from(await upstream.arrayBuffer());
 
-    if (image.byteLength === 0 || image.byteLength > 2_000_000) {
+    if (sourceImage.length === 0 || sourceImage.length > 2_000_000) {
       return NextResponse.json(
         { success: false, error: "ขนาดไฟล์ QR ไม่ถูกต้อง" },
         { status: 502 }
       );
     }
 
-    return new Response(image, {
+    // แปลง SVG/PNG/JPEG เป็น PNG จริง
+    const png = await sharp(sourceImage, {
+      limitInputPixels: 16_000_000,
+    })
+      .png()
+      .toBuffer();
+
+    if (png.length === 0 || png.length > 5_000_000) {
+      return NextResponse.json(
+        { success: false, error: "ขนาด PNG ไม่ถูกต้อง" },
+        { status: 502 }
+      );
+    }
+
+    return new Response(new Uint8Array(png), {
       status: 200,
       headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(image.byteLength),
-        "Content-Disposition": `attachment; filename="qr-machine-${machineId}.${extension}"`,
+        "Content-Type": "image/png",
+        "Content-Length": String(png.length),
+        "Content-Disposition": `attachment; filename="qr-machine-${machineId}.png"`,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
     console.error("GET /api/omise/qr-image error:", error);
-
     return NextResponse.json(
       { success: false, error: "เกิดข้อผิดพลาดในการดาวน์โหลด QR" },
       { status: 500 }
