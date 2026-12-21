@@ -1,5 +1,4 @@
-﻿import { NextResponse } from "next/server";
-import sharp from "sharp";
+import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 
 export const runtime = "nodejs";
@@ -113,26 +112,11 @@ export async function GET(req: Request) {
       );
     }
 
-    // แปลง SVG/PNG/JPEG เป็น PNG จริง
-    const png = await sharp(sourceImage, {
-      limitInputPixels: 16_000_000,
-    })
-      .png()
-      .toBuffer();
-
-    if (png.length === 0 || png.length > 5_000_000) {
-      return NextResponse.json(
-        { success: false, error: "ขนาด PNG ไม่ถูกต้อง" },
-        { status: 502 }
-      );
-    }
-
-    return new Response(new Uint8Array(png), {
+    return new Response(new Uint8Array(sourceImage), {
       status: 200,
       headers: {
-        "Content-Type": "image/png",
-        "Content-Length": String(png.length),
-        "Content-Disposition": `attachment; filename="qr-machine-${machineId}.png"`,
+        "Content-Type": contentType,
+        "Content-Length": String(sourceImage.length),
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
       },

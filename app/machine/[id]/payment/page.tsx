@@ -66,6 +66,8 @@ const canShowQR = machineLoaded && lidClosed;
       return;
     }
 
+    let sourceUrl = "";
+
     try {
       const params = new URLSearchParams({
         machineId: String(id),
@@ -82,25 +84,73 @@ const canShowQR = machineLoaded && lidClosed;
         throw new Error(data?.error || "ไม่สามารถดาวน์โหลด QR ได้");
       }
 
-      const blob = await response.blob();
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.toLowerCase().includes("image/png")) {
-        throw new Error("ไฟล์ QR ที่ได้รับไม่ใช่ PNG");
+      const sourceBlob = await response.blob();
+      const contentType = (
+        response.headers.get("content-type") || ""
+      ).split(";")[0].trim().toLowerCase();
+
+      if (!["image/svg+xml", "image/png", "image/jpeg"].includes(contentType)) {
+        throw new Error("รูปแบบไฟล์ QR ไม่รองรับ");
       }
 
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
+      sourceUrl = URL.createObjectURL(sourceBlob);
 
-      link.href = objectUrl;
+      const pngBlob = await new Promise<Blob>((resolve, reject) => {
+        const image = new Image();
+
+        image.onload = () => {
+          try {
+            if (
+              !image.naturalWidth ||
+              !image.naturalHeight ||
+              image.naturalWidth * image.naturalHeight > 16000000
+            ) {
+              reject(new Error("ขนาดภาพ QR ไม่ถูกต้อง"));
+              return;
+            }
+
+            const canvas = document.createElement("canvas");
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+
+            const context = canvas.getContext("2d");
+            if (!context) {
+              reject(new Error("ไม่สามารถแปลงภาพ QR ได้"));
+              return;
+            }
+
+            context.drawImage(image, 0, 0);
+
+            canvas.toBlob((blob) => {
+              if (blob) {
+                resolve(blob);
+              } else {
+                reject(new Error("สร้างไฟล์ PNG ไม่สำเร็จ"));
+              }
+            }, "image/png");
+          } catch (error) {
+            reject(error);
+          }
+        };
+
+        image.onerror = () => reject(new Error("ไม่สามารถเปิดภาพ QR ต้นฉบับได้"));
+        image.src = sourceUrl;
+      });
+
+      const pngUrl = URL.createObjectURL(pngBlob);
+      const link = document.createElement("a");
+      link.href = pngUrl;
       link.download = `qr-machine-${id}.png`;
       document.body.appendChild(link);
       link.click();
       link.remove();
 
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      window.setTimeout(() => URL.revokeObjectURL(pngUrl), 3000);
     } catch (error) {
       console.error("Save QR error:", error);
       alert(error instanceof Error ? error.message : "บันทึก QR ไม่สำเร็จ");
+    } finally {
+      if (sourceUrl) URL.revokeObjectURL(sourceUrl);
     }
   };
   // ----------------------
