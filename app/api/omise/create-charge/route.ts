@@ -6,6 +6,11 @@ import {
   getMachinePrograms,
   getMachineProgram,
 } from "@/lib/programConfig";
+import { processOmisePayment } from "@/lib/omisePayment";
+import {
+  reserveMachinePayment,
+  updateMachineReservation,
+} from "@/lib/machinePaymentReservation";
 
 const omise = require("omise")({
   secretKey: process.env.OMISE_SECRET_KEY,
@@ -138,42 +143,130 @@ if (machine.lidClosed !== true) {
     const db = client.db("laundry");
     const sessions = db.collection("paymentSessions");
 
-    // ป้องกัน QR รอชำระซ้ำบนเครื่องเดียวกัน
+    // ป้องกัน QR ซ้ำและป้องกันรายการที่ชำระแล้วแต่ยังไม่จบ
     const existing = await sessions.findOne({
       machineId,
-      status: "pending",
-      cancelled: { $ne: true },
-      expiresAt: { $gt: new Date() },
+      $or: [
+        {
+          status: "pending",
+          programId,
+          cancelled: { $ne: true },
+          expiresAt: { $gt: new Date() },
+        },
+        {
+          status: "paid",
+          startedAt: null,
+        },
+        {
+          manualReview: true,
+          startedAt: null,
+        },
+      ],
     });
 
     if (existing) {
       return NextResponse.json(
         {
           success: false,
+          existingSession: true,
+          existingStatus: existing.status ?? null,
+          manualReview:
+            existing.manualReview === true ||
+            existing.status === "manual_review",
           error:
-            "เครื่องนี้มี QR ที่รอชำระเงินอยู่แล้ว กรุณากลับไปใช้รายการเดิม",
-          chargeId: existing.chargeId,
+            "เครื่องนี้มีรายการชำระเงินเดิม กรุณาตรวจสอบรายการเดิมก่อน",
+          chargeId: existing.chargeId ?? null,
         },
         { status: 409 }
       );
     }
 
-    // สร้าง PromptPay QR ด้วยราคาจากเซิร์ฟเวอร์
-    const charge = await omise.charges.create({
-      amount: amount * 100,
-      currency: "thb",
-      source: {
-        type: "promptpay",
-      },
-      metadata: {
-        machineId: String(machineId),
-        machineType: machine.machineType,
-        capacityKg: String(capacityKg),
-        programId: String(programId),
-        programName: selectedProgram.name,
-        price: String(amount),
-      },
+    // จองเครื่องแบบ Atomic ก่อนสร้าง Omise Charge
+    const reservationResult = await reserveMachinePayment(machineId, {
+      programId,
+      amount,
     });
+
+    if (!reservationResult.acquired) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "เครื่องนี้มีรายการจองหรือชำระเงินที่ยังไม่เสร็จ กรุณาตรวจสอบรายการเดิมก่อน",
+          reservationStatus: reservationResult.existing?.status ?? "unknown",
+          chargeId: reservationResult.existing?.chargeId ?? null,
+        },
+        { status: 409 }
+      );
+    }
+
+    const reservationToken =
+      reservationResult.reservation.reservationToken;
+
+    // สร้าง PromptPay QR ด้วยราคาจากเซิร์ฟเวอร์
+    // หากคำขอมีผลลัพธ์ไม่แน่นอน ให้คง Reservation ไว้
+    let charge: any;
+
+    try {
+      charge = await omise.charges.create({
+        amount: amount * 100,
+        currency: "thb",
+        source: {
+          type: "promptpay",
+        },
+        metadata: {
+          machineId: String(machineId),
+          machineType: machine.machineType,
+          capacityKg: String(capacityKg),
+          programId: String(programId),
+          programName: selectedProgram.name,
+          price: String(amount),
+          reservationToken,
+        },
+      });
+    } catch (omiseError) {
+      try {
+        await updateMachineReservation(
+          machineId,
+          reservationToken,
+          "creating",
+          "uncertain"
+        );
+      } catch (reservationError) {
+        console.error(
+          "Failed to mark uncertain machine reservation:",
+          reservationError
+        );
+      }
+
+      throw omiseError;
+    }
+
+    // บันทึก Charge ID ลง Reservation ก่อนสร้าง Payment Session
+    const reservationUpdated = await updateMachineReservation(
+      machineId,
+      reservationToken,
+      "creating",
+      "charge_created",
+      { chargeId: charge.id }
+    );
+
+    if (!reservationUpdated) {
+      // Charge ถูกสร้างแล้ว แต่ Reservation อัปเดตไม่สำเร็จ
+      // ห้ามปล่อยเครื่องหรือสร้าง Charge ใหม่โดยอัตโนมัติ
+      console.error(
+        "Omise Charge created but reservation update failed:",
+        {
+          machineId,
+          chargeId: charge.id,
+          reservationToken,
+        }
+      );
+
+      throw new Error(
+        "สร้างรายการชำระเงินแล้ว แต่บันทึกการจองเครื่องไม่สำเร็จ กรุณาตรวจสอบรายการกับผู้ดูแล"
+      );
+    }
 
     const qrCodeUrl =
       charge.source?.scannable_code?.image?.download_uri;
@@ -188,6 +281,7 @@ if (machine.lidClosed !== true) {
     // บันทึก Payment Session
     await sessions.insertOne({
       chargeId: charge.id,
+      reservationToken,
       machineId,
       machineType: machine.machineType,
       capacityKg,
@@ -206,9 +300,43 @@ if (machine.lidClosed !== true) {
       startedAt: null,
     });
 
+    // ตรวจสอบ Webhook ที่อาจมาถึงก่อนบันทึก Payment Session
+    const events = db.collection<{ _id: string; [key: string]: any }>(
+      "omiseWebhookEvents"
+    );
+
+    const earlyEvent = await events.findOne({
+      _id: charge.id,
+    });
+
+    if (earlyEvent) {
+      // Event ถูกบันทึกไว้แล้ว จึงสามารถประมวลผลต่อได้
+      try {
+        const paymentResult = await processOmisePayment(charge.id);
+
+        if (paymentResult.body.started === true) {
+          await events.updateOne(
+            { _id: charge.id },
+            {
+              $set: {
+                processed: true,
+                processedAt: new Date(),
+              },
+            }
+          );
+        }
+      } catch (paymentError) {
+        // ไม่ทำให้การสร้าง QR ที่บันทึกสำเร็จแล้วกลายเป็นข้อผิดพลาด
+        console.error(
+          "Early Omise webhook processing error:",
+          paymentError
+        );
+      }
+    }
     return NextResponse.json({
       success: true,
       chargeId: charge.id,
+      reservationToken,
       machineId,
       machineType: machine.machineType,
       capacityKg,

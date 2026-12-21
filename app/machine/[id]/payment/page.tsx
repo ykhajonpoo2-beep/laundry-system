@@ -16,6 +16,8 @@ export default function PaymentPage() {
   const searchParams = useSearchParams();
 
   const programId = searchParams.get("program") || "1";
+  const [sessionProgramName, setSessionProgramName] = useState<string | null>(null);
+  const [sessionAmount, setSessionAmount] = useState<number | null>(null);
 
   const [timeLeft, setTimeLeft] = useState(60);
 const [paid, setPaid] = useState(false);
@@ -266,9 +268,26 @@ useEffect(() => {
 
       if (cancelled) return;
 
+      if (!res.ok || data.success === false) {
+        throw new Error(
+          data.error || "ไม่สามารถตรวจสอบรายการชำระเงินเดิมได้"
+        );
+      }
+
       if (data.found) {
         setQrCodeUrl(data.qrCodeUrl);
         setChargeId(data.chargeId);
+        setSessionProgramName(
+          typeof data.programName === "string" ? data.programName : null
+        );
+        setSessionAmount(
+          data.amount != null && Number.isFinite(Number(data.amount))
+            ? Number(data.amount)
+            : null
+        );
+        if (data.expired) {
+          setPaymentMessage("QR หมดอายุแล้ว กำลังตรวจสอบสถานะการชำระเงินกับระบบ กรุณารอสักครู่");
+        }
 
         const expireAt = new Date(data.uiExpireAt).getTime();
 
@@ -305,6 +324,31 @@ useEffect(() => {
       if (cancelled) return;
 
       if (!createRes.ok || !charge.success) {
+        if (
+          createRes.status === 409 &&
+          charge.existingSession === true &&
+          typeof charge.chargeId === "string" &&
+          charge.chargeId
+        ) {
+          if (
+            charge.manualReview === true ||
+            charge.existingStatus === "manual_review"
+          ) {
+            setManualReview(true);
+            setWaitingPayment(false);
+            setPaymentMessage(
+              "รายการชำระเงินเดิมอยู่ระหว่างตรวจสอบ กรุณาติดต่อร้าน"
+            );
+          } else {
+            setChargeId(charge.chargeId);
+            setWaitingPayment(true);
+            setPaymentMessage(
+              "พบรายการชำระเงินเดิม กำลังตรวจสอบสถานะ กรุณารอสักครู่"
+            );
+          }
+          return;
+        }
+
         throw new Error(
           charge.error || "ไม่สามารถสร้าง QR ได้"
         );
@@ -326,6 +370,12 @@ useEffect(() => {
     } catch (error) {
       if (!cancelled) {
         console.error("Load payment session error:", error);
+        setWaitingPayment(false);
+        setPaymentMessage(
+          error instanceof Error
+            ? error.message
+            : "ไม่สามารถดำเนินการชำระเงินได้ กรุณาติดต่อร้าน"
+        );
       }
     }
   };
@@ -348,11 +398,10 @@ useEffect(() => {
     );
 
     if (remain <= 0) {
-
       clearInterval(timer);
-
-      router.replace(`/machine/${id}`);
-
+      setTimeLeft(0);
+      setQrCodeUrl(null);
+      setPaymentMessage("QR หมดอายุแล้ว กำลังตรวจสอบสถานะการชำระเงินกับระบบ กรุณารอสักครู่");
       return;
     }
 
@@ -469,8 +518,8 @@ if (machineLoaded && !program) {
 
       const data = await res.json();
 
-      if (!res.ok || !data.success) {
-        alert(data.error || "ยกเลิกรายการไม่สำเร็จ");
+      if (!res.ok || !data.success || !data.cancelled) {
+          alert(data.error || "ยกเลิกรายการไม่สำเร็จ");
         return;
       }
 
@@ -502,11 +551,11 @@ if (machineLoaded && !program) {
 {canShowQR && (
   <>
     <p className="mb-2">
-      โปรแกรม: {program.name}
+      โปรแกรม: {sessionProgramName || program.name}
     </p>
 
     <p className="mb-4 text-gray-500">
-      ราคา {program.price} บาท
+      ราคา {sessionAmount ?? program.price} บาท
     </p>
 
 

@@ -23,6 +23,40 @@ type Machine = {
   command?: string;
   adminTest?: boolean;
 };
+type RevenueSummary = {
+  washerAmount: number;
+  washerCount: number;
+  dryerAmount: number;
+  dryerCount: number;
+  totalAmount: number;
+  totalCount: number;
+  unclassifiedAmount: number;
+  unclassifiedCount: number;
+};
+
+type RevenueResponse = {
+  summary: RevenueSummary;
+  daily: {
+    date: string;
+    washer: number;
+    dryer: number;
+    total: number;
+  }[];
+  note?: string;
+};
+
+type PaymentReviewItem = {
+  chargeId: string;
+  machineId: number;
+  machineType?: "washer" | "dryer";
+  programName?: string;
+  amount: number;
+  status: string;
+  paidAt?: string | null;
+  manualReview?: boolean;
+  manualReviewReason?: string;
+  createdAt?: string;
+};
 function getAdminPrograms(machine: Machine): ProgramConfig[] {
   const programs = getMachinePrograms(
     machine.machineType,
@@ -57,8 +91,10 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
 const [authorized, setAuthorized] = useState(false);
 const [authChecking, setAuthChecking] = useState(true);
-  // ✅ NEW: revenue state
-  const [revenueData, setRevenueData] = useState<any[]>([]);
+  const [revenueData, setRevenueData] = useState<RevenueResponse | null>(null);
+  const [paymentReviews, setPaymentReviews] = useState<PaymentReviewItem[]>([]);
+  const [revenueLoading, setRevenueLoading] = useState(true);
+  const [reviewLoading, setReviewLoading] = useState(true);
   // 🔐 logout
   const logout = async () => {
     await fetch("/api/admin/logout", {
@@ -83,14 +119,45 @@ const [authChecking, setAuthChecking] = useState(true);
     }
   };
 
-  // 📊 NEW: โหลดรายได้
+  // โหลดรายได้จากรายการชำระเงินจริง
   const fetchRevenue = async () => {
     try {
-      const res = await fetch("/api/admin/revenue");
-      const data = await res.json();
+      const res = await fetch("/api/admin/revenue", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+
+      if (!res.ok) {
+        throw new Error("โหลดรายได้ไม่สำเร็จ");
+      }
+
+      const data: RevenueResponse = await res.json();
       setRevenueData(data);
     } catch (err) {
-      console.error(err);
+      console.error("Admin revenue error:", err);
+    } finally {
+      setRevenueLoading(false);
+    }
+  };
+
+  // โหลดรายการชำระเงินที่ต้องตรวจสอบ
+  const fetchPaymentReviews = async () => {
+    try {
+      const res = await fetch("/api/admin/payment-review", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+
+      if (!res.ok) {
+        throw new Error("โหลดรายการตรวจสอบไม่สำเร็จ");
+      }
+
+      const data = await res.json();
+      setPaymentReviews(Array.isArray(data.items) ? data.items : []);
+    } catch (err) {
+      console.error("Admin payment review error:", err);
+    } finally {
+      setReviewLoading(false);
     }
   };
 useEffect(() => {
@@ -133,23 +200,29 @@ useEffect(() => {
   };
 }, [router]);
   useEffect(() => {
-  if (!authorized) return;
+    if (!authorized) return;
 
-  fetchMachines();
-  fetchRevenue();
+    fetchMachines();
+    fetchRevenue();
+    fetchPaymentReviews();
 
-  const timer = setInterval(fetchMachines, 5000);
+    const machineTimer = setInterval(fetchMachines, 5000);
+    const reportTimer = setInterval(() => {
+      fetchRevenue();
+      fetchPaymentReviews();
+    }, 30000);
 
-  return () => clearInterval(timer);
-}, [authorized]);
+    return () => {
+      clearInterval(machineTimer);
+      clearInterval(reportTimer);
+    };
+  }, [authorized]);
 
   // 📊 summary
   const total = machines.length;
   const running = machines.filter(m => m.status === "running").length;
   const available = machines.filter(m => m.status === "available").length;
   const paused = machines.filter(m => m.status === "paused").length;
-
-  const revenue = running * 20;
 
   const sendCommand = async (
   id: number,
@@ -239,29 +312,165 @@ if (!authorized) return null;
         </div>
 
         {/* 💰 REVENUE SUMMARY */}
-        <div className="bg-white p-4 rounded-xl shadow mb-6">
-          <p>รายได้ (ประมาณ)</p>
-          <p className="text-xl md:text-2xl font-bold text-green-600">
-            {revenue} บาท
-          </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
+          <div className="bg-white p-4 rounded-xl shadow">
+            <p className="text-sm text-gray-500">รายได้เครื่องซัก</p>
+            <p className="text-xl md:text-2xl font-bold text-blue-600">
+              {revenueLoading
+                ? "กำลังโหลด..."
+                : `${(revenueData?.summary.washerAmount ?? 0).toLocaleString("th-TH")} บาท`}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {revenueData?.summary.washerCount ?? 0} รายการชำระ
+            </p>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl shadow">
+            <p className="text-sm text-gray-500">รายได้เครื่องอบ</p>
+            <p className="text-xl md:text-2xl font-bold text-orange-600">
+              {revenueLoading
+                ? "กำลังโหลด..."
+                : `${(revenueData?.summary.dryerAmount ?? 0).toLocaleString("th-TH")} บาท`}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {revenueData?.summary.dryerCount ?? 0} รายการชำระ
+            </p>
+          </div>
+
+          <div className="bg-green-50 p-4 rounded-xl shadow">
+            <p className="text-sm text-gray-500">รายได้รวมทั้งหมด</p>
+            <p className="text-xl md:text-2xl font-bold text-green-700">
+              {revenueLoading
+                ? "กำลังโหลด..."
+                : `${(revenueData?.summary.totalAmount ?? 0).toLocaleString("th-TH")} บาท`}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {revenueData?.summary.totalCount ?? 0} รายการชำระ
+            </p>
+          </div>
         </div>
 
-        {/* 📊 GRAPH */}
+        {(revenueData?.summary.unclassifiedCount ?? 0) > 0 && (
+          <div className="bg-yellow-50 border border-yellow-200 p-3 rounded-xl mb-6 text-sm">
+            มีรายการที่ยังไม่สามารถจำแนกประเภทเครื่องได้{" "}
+            {revenueData?.summary.unclassifiedCount} รายการ
+            รวม {(revenueData?.summary.unclassifiedAmount ?? 0).toLocaleString("th-TH")} บาท
+          </div>
+        )}
+
+        {/* 📊 DAILY REVENUE GRAPH */}
         <div className="bg-white p-4 rounded-xl shadow mb-6">
           <h2 className="mb-3 font-semibold">
             📊 รายได้รายวัน
           </h2>
 
           <ResponsiveContainer width="100%" height={250}>
-            <LineChart data={revenueData}>
+            <LineChart data={revenueData?.daily ?? []}>
               <XAxis dataKey="date" />
               <YAxis />
-              <Tooltip />
-              <Line type="monotone" dataKey="total" />
+              <Tooltip
+                formatter={(value) =>
+                  `${Number(value ?? 0).toLocaleString("th-TH")} บาท`
+                }
+              />
+              <Line
+                type="monotone"
+                dataKey="washer"
+                name="เครื่องซัก"
+                stroke="#2563eb"
+                strokeWidth={2}
+              />
+              <Line
+                type="monotone"
+                dataKey="dryer"
+                name="เครื่องอบ"
+                stroke="#ea580c"
+                strokeWidth={2}
+              />
+              <Line
+                type="monotone"
+                dataKey="total"
+                name="รวม"
+                stroke="#16a34a"
+                strokeWidth={3}
+              />
             </LineChart>
           </ResponsiveContainer>
+
+          <p className="text-xs text-gray-500 mt-2">
+            คำนวณจากรายการชำระสำเร็จ โดยใช้เวลาที่ระบบบันทึก paidAt
+          </p>
         </div>
 
+        {/* ⚠️ PAYMENT REVIEW LIST */}
+        <div className="bg-white p-4 rounded-xl shadow mb-6">
+          <div className="flex justify-between items-center mb-3">
+            <h2 className="font-semibold text-lg">
+              ⚠️ รายการชำระเงินที่ต้องตรวจสอบ
+            </h2>
+            <span className="bg-red-100 text-red-700 text-sm px-3 py-1 rounded-full">
+              {paymentReviews.length} รายการ
+            </span>
+          </div>
+
+          {reviewLoading ? (
+            <p className="text-sm text-gray-500">กำลังโหลดรายการ...</p>
+          ) : paymentReviews.length === 0 ? (
+            <p className="text-sm text-green-600">
+              ไม่พบรายการที่รอตรวจสอบ
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {paymentReviews.map((item) => (
+                <div
+                  key={item.chargeId}
+                  className="border border-orange-200 bg-orange-50 p-3 rounded-lg"
+                >
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <p className="font-semibold">
+                      เครื่อง #{item.machineId}
+                      {item.machineType === "washer" && " · เครื่องซัก"}
+                      {item.machineType === "dryer" && " · เครื่องอบ"}
+                    </p>
+                    <span className="text-sm font-semibold text-red-600">
+                      {item.manualReview
+                        ? "รอ Admin ตรวจสอบ"
+                        : "ชำระแล้ว / เครื่องยังไม่เริ่ม"}
+                    </span>
+                  </div>
+
+                  <p className="text-sm mt-1">
+                    โปรแกรม: {item.programName || "-"}
+                  </p>
+
+                  <p className="text-sm">
+                    ยอดชำระ:{" "}
+                    <strong>
+                      {(Number(item.amount) || 0).toLocaleString("th-TH")} บาท
+                    </strong>
+                  </p>
+
+                  {item.paidAt && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      เวลาที่ระบบบันทึกชำระ:{" "}
+                      {new Date(item.paidAt).toLocaleString("th-TH")}
+                    </p>
+                  )}
+
+                  {item.manualReviewReason && (
+                    <p className="text-sm text-red-700 mt-2">
+                      เหตุผล: {item.manualReviewReason}
+                    </p>
+                  )}
+
+                  <p className="text-xs text-gray-400 mt-1 break-all">
+                    Charge ID: {item.chargeId}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         {/* 🧺 MACHINE LIST */}
         <div className="bg-white rounded-xl shadow p-4">
           <h2 className="text-lg md:text-xl font-semibold mb-3">

@@ -30,52 +30,18 @@ export async function GET(req: Request) {
     const client = await clientPromise;
     const sessions = client.db("laundry").collection("paymentSessions");
 
-    const filter: any = {
-      machineId,
-      status: "pending",
-      cancelled: { $ne: true },
-    };
-
-    // ถ้าส่ง programId มา ให้ค้นหาเฉพาะโปรแกรมนั้น
-    if (programId !== null) {
-      filter.programId = programId;
-    }
-
-    // ค้นหารายการล่าสุดก่อน โดยยังไม่กรองวันหมดอายุ
-    const pendingSessions = await sessions
-      .find(filter)
-      .sort({ createdAt: -1 })
-      .toArray();
-
-    const now = Date.now();
-
-    // ปิดสถานะรายการที่หมดอายุแล้ว
-    for (const item of pendingSessions) {
-      const expireAt = new Date(item.uiExpireAt).getTime();
-
-      if (!Number.isFinite(expireAt) || expireAt <= now) {
-        await sessions.updateOne(
-          {
-            _id: item._id,
-            status: "pending",
-            cancelled: { $ne: true },
-          },
-          {
-            $set: {
-              cancelled: true,
-              status: "cancelled",
-              expiredAt: new Date(),
-            },
-          }
-        );
+    // ค้นหารายการ pending ล่าสุดของเครื่อง โดยไม่กรอง programId
+    const session = await sessions.findOne(
+      {
+        machineId,
+        ...(programId !== null ? { programId } : {}),
+        status: "pending",
+        cancelled: { $ne: true },
+      },
+      {
+        sort: { createdAt: -1 },
       }
-    }
-
-    // เลือกรายการที่ยังไม่หมดอายุรายการล่าสุด
-    const session = pendingSessions.find((item: any) => {
-      const expireAt = new Date(item.uiExpireAt).getTime();
-      return Number.isFinite(expireAt) && expireAt > now;
-    });
+    );
 
     if (!session) {
       return NextResponse.json({
@@ -84,23 +50,45 @@ export async function GET(req: Request) {
       });
     }
 
-    const remain = Math.max(
-      0,
-      Math.floor(
-        (new Date(session.uiExpireAt).getTime() - Date.now()) / 1000
-      )
-    );
+    // เวลาหมดบนหน้าจอไม่ใช่หลักฐานว่า Omise ไม่ได้รับเงิน
+    // ห้ามเปลี่ยน pending เป็น cancelled จากการค้นหารายการนี้
+    const expiryValue = session.uiExpireAt ?? session.expiresAt ?? null;
+    const expiryTime = expiryValue
+      ? new Date(expiryValue).getTime()
+      : NaN;
+
+    const expired =
+      !Number.isFinite(expiryTime) || expiryTime <= Date.now();
+
+    const remain = expired
+      ? 0
+      : Math.max(
+          0,
+          Math.floor((expiryTime - Date.now()) / 1000)
+        );
+
+    // QR หมดเวลาแล้ว ให้หน้าเว็บสร้างรายการใหม่ได้
+    // ไม่ยกเลิก Charge เดิมที่ Omise
+    if (expired) {
+      return NextResponse.json({
+        success: true,
+        found: false,
+        expired: true,
+      });
+    }
 
     return NextResponse.json({
       success: true,
       found: true,
-      chargeId: session.chargeId,
-      qrCodeUrl: session.qrCodeUrl,
+      chargeId: session.chargeId ?? null,
+      qrCodeUrl: expired ? null : (session.qrCodeUrl ?? null),
       remain,
-      programId: session.programId,
-      programName: session.programName,
-      amount: session.amount,
-      uiExpireAt: new Date(session.uiExpireAt).getTime(),
+      expired,
+      status: session.status,
+      programId: session.programId ?? null,
+      programName: session.programName ?? null,
+      amount: session.amount ?? null,
+      uiExpireAt: Number.isFinite(expiryTime) ? expiryTime : 0,
     });
   } catch (error) {
     console.error("GET /api/payment-session error:", error);

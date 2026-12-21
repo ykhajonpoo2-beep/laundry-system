@@ -44,9 +44,20 @@ export async function POST(req: Request) {
       }
     );
 
+    if (result.modifiedCount !== 1) {
+      return NextResponse.json(
+        {
+          success: false,
+          cancelled: false,
+          error: "รายการนี้ถูกยกเลิกไปแล้วหรือไม่สามารถยกเลิกได้ อาจมีการชำระเงินหรือเริ่มทำงานแล้ว",
+        },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      cancelled: result.modifiedCount === 1,
+      cancelled: true,
     });
   } catch (error) {
     console.error("Cancel payment session error:", error);
