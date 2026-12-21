@@ -80,7 +80,7 @@ export async function GET(req: Request) {
         Accept: "image/svg+xml, image/png, image/jpeg",
       },
       cache: "no-store",
-      redirect: "error",
+      redirect: "follow",
       signal: AbortSignal.timeout(15000),
     });
 
