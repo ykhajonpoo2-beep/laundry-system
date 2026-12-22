@@ -110,8 +110,14 @@ const canShowQR = machineLoaded && lidClosed;
             }
 
             const canvas = document.createElement("canvas");
-            canvas.width = image.naturalWidth;
-            canvas.height = image.naturalHeight;
+            const targetSize = 1200;
+            const scale = targetSize / Math.max(
+              image.naturalWidth,
+              image.naturalHeight
+            );
+
+            canvas.width = Math.round(image.naturalWidth * scale);
+            canvas.height = Math.round(image.naturalHeight * scale);
 
             const context = canvas.getContext("2d");
             if (!context) {
@@ -119,7 +125,10 @@ const canShowQR = machineLoaded && lidClosed;
               return;
             }
 
-            context.drawImage(image, 0, 0);
+            context.imageSmoothingEnabled = false;
+            context.fillStyle = "#FFFFFF";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
             canvas.toBlob((blob) => {
               if (blob) {
