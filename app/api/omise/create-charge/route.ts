@@ -155,10 +155,12 @@ if (machine.lidClosed !== true) {
         },
         {
           status: "paid",
+          chargeId: { $not: /^chrg_test_/ },
           startedAt: null,
         },
         {
           manualReview: true,
+          chargeId: { $not: /^chrg_test_/ },
           startedAt: null,
         },
       ],
