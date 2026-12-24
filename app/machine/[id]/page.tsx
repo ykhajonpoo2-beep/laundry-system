@@ -438,8 +438,8 @@ useEffect(() => {
   }
 
   return (
-    <main className="min-h-screen bg-gray-100 p-3">
-      <div className="max-w-md mx-auto bg-white rounded-2xl shadow-md p-5">
+    <main className="min-h-screen bg-[#f3f6fb] px-4 py-6 sm:py-8 laundry-customer-font">
+      <div className="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-[#e5eaf2] p-5 sm:p-6">
         {/* ตรวจสอบแต้ม */}
         <input
           value={phone}
@@ -448,13 +448,13 @@ useEffect(() => {
           }
           inputMode="numeric"
           placeholder="กรอกเบอร์โทร 10 หลัก"
-          className="w-full border p-2 rounded mb-2"
+          className="w-full border border-[#dce3ed] bg-white p-3.5 rounded-xl mb-2 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400"
         />
 
         <button
           onClick={() => checkPoints()}
           disabled={loadingCheck}
-          className="w-full bg-blue-600 text-white py-2 rounded flex justify-center items-center gap-2 disabled:opacity-60"
+          className="w-full bg-[#2563eb] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl flex justify-center items-center gap-2 shadow-sm disabled:opacity-60"
         >
           {loadingCheck && (
             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -484,7 +484,7 @@ useEffect(() => {
             setLoadingBack(true);
             router.push("/");
           }}
-          className="mb-4 mt-4 text-sm flex items-center gap-2"
+          className="mb-4 mt-5 text-sm flex items-center gap-2 text-slate-600 hover:text-blue-700"
         >
           {loadingBack && (
             <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
@@ -492,7 +492,7 @@ useEffect(() => {
           ← กลับหน้าแรก
         </button>
 
-        <h1 className="text-2xl font-bold mb-3">เครื่อง #{id}</h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold mb-3 text-[#172b4d] tracking-tight">เครื่องซักผ้า เบอร์ {id}</h1>
 {ownerMode && (
   <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 rounded-lg p-3 mb-4 text-center font-bold">
     🛠️ OWNER TEST MODE
@@ -503,7 +503,7 @@ useEffect(() => {
 )}
         {error && <p className="text-red-500 mb-4">{error}</p>}
 
-        <p className="mb-4">
+        <p className="mb-4 text-base font-semibold text-slate-700">
           สถานะ:{" "}
           {status === "available" && "🟢 ว่าง"}
           {status === "running" && "🟠 กำลังทำงาน"}
@@ -560,29 +560,41 @@ useEffect(() => {
                       );
                     }, 300);
                   }}
-                  className={`w-full border rounded-xl p-4 text-left transition-all ${
+                  className={`w-full border rounded-2xl p-4 sm:p-5 text-left transition-all duration-150 active:scale-[0.99] ${
                     loadingProgram === program.id
-                      ? "bg-gray-100"
-                      : "hover:bg-gray-50"
+                      ? "bg-blue-50 border-blue-500 shadow-sm ring-1 ring-blue-200"
+                      : "bg-white border-slate-200 hover:border-blue-300 hover:bg-slate-50 hover:shadow-sm"
                   }`}
                 >
-                  <div className="font-semibold flex justify-between items-center">
-                    {program.name}
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-[16px] text-[#26364d] flex items-center gap-2">
+                        <span>{program.name}</span>
+                        {loadingProgram === program.id && (
+                          <div className="w-5 h-5 shrink-0 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                        )}
+                      </div>
+                      <div className="text-sm text-slate-500 mt-2 font-medium">
+                        {program.duration}
+                      </div>
+                    </div>
 
-                    {loadingProgram === program.id && (
-                      <div className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin" />
-                    )}
-                  </div>
-
-                  <div className="text-sm text-gray-500 mt-1">
-                    {program.duration} •{" "}
-                    {program.id === 1 && canUseFreeWash ? (
-                      <span className="text-green-600 font-bold">
-                        ฟรี 🎉
-                      </span>
-                    ) : (
-                      <span>{program.price} บาท</span>
-                    )}
+                    <div className="shrink-0 text-right">
+                      {program.id === 1 && canUseFreeWash ? (
+                        <span className="text-xl font-extrabold text-green-600">
+                          ฟรี 🎉
+                        </span>
+                      ) : (
+                        <div className="flex items-baseline justify-end gap-1">
+                          <span className="text-2xl font-extrabold tracking-tight text-blue-700">
+                            {program.price}
+                          </span>
+                          <span className="text-sm font-semibold text-slate-600">
+                            บาท
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </button>
               ))}

@@ -40,6 +40,7 @@ const [paymentMessage, setPaymentMessage] = useState("");
 const [manualReview, setManualReview] = useState(false);
 // ✅ เพิ่มตรงนี้
 const [showPhonePopup, setShowPhonePopup] = useState(false);
+const [isSavingQR, setIsSavingQR] = useState(false);
 const isProgram1 = programId === "1";
 
 const machineLoaded =
@@ -61,10 +62,14 @@ const canShowQR = machineLoaded && lidClosed;
   // TIMER
   // ----------------------
   const saveQR = async () => {
+    if (isSavingQR) return;
+
     if (!chargeId) {
       alert("ไม่พบหมายเลขรายการชำระเงิน");
       return;
     }
+
+    setIsSavingQR(true);
 
     let sourceUrl = "";
 
@@ -160,6 +165,7 @@ const canShowQR = machineLoaded && lidClosed;
       alert(error instanceof Error ? error.message : "บันทึก QR ไม่สำเร็จ");
     } finally {
       if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+      setIsSavingQR(false);
     }
   };
   // ----------------------
@@ -582,8 +588,8 @@ if (machineLoaded && !program) {
   );
 }
   return (
-    <main className="min-h-screen bg-gray-100 p-4">
-      <div className="max-w-md mx-auto bg-white p-6 rounded-2xl shadow">
+    <main className="min-h-screen bg-[#f3f6fb] px-4 py-6 sm:py-8 laundry-customer-font">
+      <div className="max-w-md mx-auto bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-[#e5eaf2]">
 
 <button
   onClick={async () => {
@@ -617,10 +623,14 @@ if (machineLoaded && !program) {
       alert("ไม่สามารถยกเลิกรายการได้ กรุณาลองอีกครั้ง");
     }
   }}
-  className="mb-4 text-sm"
+  className="mb-5 text-sm font-medium text-slate-500 hover:text-blue-700"
 >
-  ← ย้อนกลับ
+  ← กลับไปหน้าเลือกโปรแกรม
 </button>
+
+        <h1 className="mb-4 text-2xl font-extrabold tracking-tight text-[#172b4d]">
+          เครื่องซักผ้า เบอร์ {id}
+        </h1>
 
         {requiresLidClosed && !lidClosed && (
           <p className="text-red-500 mb-2 font-bold">
@@ -628,7 +638,7 @@ if (machineLoaded && !program) {
           </p>
         )}
 
-        <h1>เครื่อง #{id}</h1>
+
 
         {!machineLoaded && (
   <p className="text-center text-gray-500 mb-4">
@@ -638,16 +648,101 @@ if (machineLoaded && !program) {
 
 {canShowQR && (
   <>
-    <p className="mb-2">
-      โปรแกรม: {sessionProgramName || program.name}
+    <div className="mb-5 flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold tracking-wide text-slate-400">
+          โปรแกรมที่เลือก
+        </p>
+        <p className="mt-1 text-lg font-bold text-[#26364d]">
+          {sessionProgramName || program.name}
+        </p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-xs font-semibold text-slate-400">ยอดชำระ</p>
+        <p className="mt-1 text-2xl font-extrabold text-blue-600">
+          {sessionAmount ?? program.price}
+          <span className="ml-1 text-sm font-semibold">บาท</span>
+        </p>
+      </div>
+    </div>
+
+
+    <div
+      id="qr-area"
+      className="mb-4 overflow-hidden rounded-2xl border-2 border-dashed border-blue-200 bg-white p-3"
+    >
+      <div className="mb-3 flex items-center justify-between rounded-xl bg-blue-600 px-4 py-3 text-white">
+        <span className="text-sm font-extrabold tracking-widest">QR PAYMENT</span>
+        <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-blue-700">
+          PromptPay
+        </span>
+      </div>
+
+      <div className="flex h-[285px] items-center justify-center overflow-hidden rounded-xl bg-white p-2">
+        {qrCodeUrl ? (
+          <img
+            src={qrCodeUrl}
+            alt="PromptPay QR"
+            className="h-full w-full max-w-[270px] object-contain"
+          />
+        ) : (
+          <p className="text-sm font-medium text-slate-400">กำลังสร้าง QR...</p>
+        )}
+      </div>
+    </div>
+
+    {qrCodeUrl && (
+      <>
+        <button
+          onClick={saveQR}
+          disabled={isSavingQR}
+          className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-wait text-white font-bold py-3.5 rounded-xl mb-3 shadow-sm transition-colors flex items-center justify-center gap-2"
+        >
+          {isSavingQR ? (
+            <>
+              <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              <span>กำลังบันทึก QR...</span>
+            </>
+          ) : (
+            <>💾 บันทึก QR</>
+          )}
+        </button>
+
+        <p className="text-xs text-gray-500 text-center mb-2">
+          📥 กดบันทึก QR เพื่อใช้ชำระภายหลัง
+        </p>
+      </>
+    )}
+
+    {machineType === "washer" &&
+      capacityKg === 9 &&
+      isProgram1 &&
+      canRedeem && (
+        <button
+          onClick={redeem}
+          className="w-full bg-green-500 text-white py-3 rounded-xl mb-3"
+        >
+          🎁 ใช้สิทธิซักฟรี
+        </button>
+      )}
+
+    <p className="text-center mb-4 text-base font-semibold text-slate-600">
+      ชำระภายใน {timeLeft} วินาที
     </p>
 
-    <p className="mb-4 text-gray-500">
-      ราคา {sessionAmount ?? program.price} บาท
-    </p>
+    {waitingPayment && !paid && !manualReview && (
+      <p className="rounded-xl border border-amber-200 bg-amber-50 py-3 text-center font-semibold text-amber-700">
+        ⏳ รอการชำระเงิน...
+      </p>
+    )}
 
+    {paymentMessage && (
+      <p className="mt-3 text-center text-sm text-amber-700">
+        {paymentMessage}
+      </p>
+    )}
 
-    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-gray-700">
+<div className="mb-2 rounded-2xl border border-amber-200 bg-[#fff9e9] p-4 text-sm leading-relaxed text-slate-700">
       <p className="font-semibold">
         ข้อมูลสำคัญก่อนชำระเงิน
       </p>
@@ -686,63 +781,6 @@ if (machineLoaded && !program) {
         </a>
       </div>
     </div>
-<div
-      id="qr-area"
-      className="border-2 border-dashed h-80 flex items-center justify-center mb-4 overflow-hidden p-2"
-    >
-      {qrCodeUrl ? (
-        <img
-          src={qrCodeUrl}
-          alt="PromptPay QR"
-          className="w-full max-w-xs max-h-full object-contain"
-        />
-      ) : (
-        <p>กำลังสร้าง QR...</p>
-      )}
-    </div>
-
-    {qrCodeUrl && (
-      <>
-        <button
-          onClick={saveQR}
-          className="w-full bg-blue-500 text-white py-2 rounded mb-3"
-        >
-          💾 บันทึก QR
-        </button>
-
-        <p className="text-xs text-gray-500 text-center mb-2">
-          📥 กดบันทึก QR เพื่อใช้ชำระภายหลัง
-        </p>
-      </>
-    )}
-
-    {machineType === "washer" &&
-      capacityKg === 9 &&
-      isProgram1 &&
-      canRedeem && (
-        <button
-          onClick={redeem}
-          className="w-full bg-green-500 text-white py-3 rounded-xl mb-3"
-        >
-          🎁 ใช้สิทธิซักฟรี
-        </button>
-      )}
-
-    <p className="text-center mb-4">
-      ชำระภายใน {timeLeft} วินาที
-    </p>
-
-    {waitingPayment && !paid && !manualReview && (
-      <p className="text-yellow-500 text-center">
-        ⏳ รอการชำระเงิน...
-      </p>
-    )}
-
-    {paymentMessage && (
-      <p className="mt-3 text-center text-sm text-amber-700">
-        {paymentMessage}
-      </p>
-    )}
   </>
 )}
 
