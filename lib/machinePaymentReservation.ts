@@ -81,7 +81,7 @@ export async function reserveMachinePayment(
   const result = await collection.updateOne(
     {
       _id: machineId,
-      status: { $in: ["charge_created", "uncertain"] },
+      status: { $in: ["charge_created", "uncertain", "released"] },
     },
     {
       $set: {
