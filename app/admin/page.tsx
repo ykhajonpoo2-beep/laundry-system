@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getMachinePrograms, type ProgramConfig } from "@/lib/programConfig";
 import {
   LineChart,
@@ -88,6 +88,8 @@ export default function AdminPage() {
   const router = useRouter();
 
   const [machines, setMachines] = useState<Machine[]>([]);
+  const commandInFlightRef = useRef<Set<number>>(new Set());
+  const [commandLoading, setCommandLoading] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
 const [authorized, setAuthorized] = useState(false);
 const [authChecking, setAuthChecking] = useState(true);
@@ -225,36 +227,54 @@ useEffect(() => {
   const paused = machines.filter(m => m.status === "paused").length;
 
   const sendCommand = async (
-  id: number,
-  command: string,
-  program?: number
-) => {
-  try {
-    const res = await fetch("/api/machine-command", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        machineId: id,
-        command,
-        ...(program !== undefined ? { programId: program } : {}),
-      }),
-    });
+    id: number,
+    command: string,
+    program?: number
+  ) => {
+    if (commandInFlightRef.current.has(id)) return;
 
-    const data = await res.json();
+    const actionKey =
+      program !== undefined ? `program-${program}` : command;
 
-    if (!res.ok || !data.success) {
-      alert(data.error || "ไม่สามารถส่งคำสั่งได้");
-      return;
+    commandInFlightRef.current.add(id);
+    setCommandLoading((prev) => ({
+      ...prev,
+      [id]: actionKey,
+    }));
+
+    try {
+      const res = await fetch("/api/machine-command", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          machineId: id,
+          command,
+          ...(program !== undefined ? { programId: program } : {}),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        alert(data.error || "ไม่สามารถส่งคำสั่งได้");
+        return;
+      }
+
+      await fetchMachines();
+    } catch (error) {
+      console.error("Machine command error:", error);
+      alert("เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ");
+    } finally {
+      commandInFlightRef.current.delete(id);
+      setCommandLoading((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
-
-    await fetchMachines();
-  } catch (error) {
-    console.error("Machine command error:", error);
-    alert("เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ");
-  }
-};
+  };
 if (authChecking) {
   return <p className="p-4">🔐 กำลังตรวจสอบสิทธิ์...</p>;
 }
@@ -523,25 +543,46 @@ if (!authorized) return null;
   {/* POWER */}
   <button
     type="button"
+    disabled={Boolean(commandLoading[m.id])}
     onClick={() => sendCommand(m.id, "power")}
-    className="bg-gray-800 text-white px-4 py-2 rounded-lg w-full"
+    className="bg-gray-800 text-white px-4 py-2 rounded-lg w-full disabled:opacity-60 disabled:cursor-not-allowed"
   >
-    POWER
+    {commandLoading[m.id] === "power" ? (
+      <span className="inline-flex items-center justify-center gap-2">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+        กำลังส่งคำสั่ง...
+      </span>
+    ) : (
+      "POWER"
+    )}
   </button>
 
-  {/* START: RUNNING = PAUSE, PAUSED = RESUME */}
+  {/* START: AVAILABLE = START BUTTON, RUNNING = PAUSE, PAUSED = RESUME */}
   <button
     type="button"
-    disabled={m.status === "available"}
+    disabled={Boolean(commandLoading[m.id])}
     onClick={() =>
       sendCommand(
         m.id,
-        m.status === "running" ? "pause" : "resume"
+        m.status === "available"
+          ? "start-button"
+          : m.status === "running"
+            ? "pause"
+            : "resume"
       )
     }
-    className="bg-blue-600 text-white px-4 py-2 rounded-lg w-full disabled:bg-gray-300 disabled:text-gray-500"
+    className="bg-blue-600 text-white px-4 py-2 rounded-lg w-full disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed"
   >
-    START
+    {commandLoading[m.id] === "start-button" ||
+    commandLoading[m.id] === "pause" ||
+    commandLoading[m.id] === "resume" ? (
+      <span className="inline-flex items-center justify-center gap-2">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+        กำลังส่งคำสั่ง...
+      </span>
+    ) : (
+      "START"
+    )}
   </button>
 
   {/* PROGRAM BUTTONS */}
@@ -555,11 +596,22 @@ if (!authorized) return null;
         <button
           key={program.id}
           type="button"
-          disabled={m.status !== "available" || !m.lidClosed}
+          disabled={
+            m.status !== "available" ||
+            !m.lidClosed ||
+            Boolean(commandLoading[m.id])
+          }
           onClick={() => sendCommand(m.id, "start", program.id)}
-          className="bg-green-600 text-white px-3 py-2 rounded-lg text-sm disabled:bg-gray-300 disabled:text-gray-500"
+          className="bg-green-600 text-white px-3 py-2 rounded-lg text-sm disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
-          {program.id}. {program.name}
+          {commandLoading[m.id] === `program-${program.id}` ? (
+            <span className="inline-flex items-center justify-center gap-2">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+              กำลังเลือก...
+            </span>
+          ) : (
+            `${program.id}. ${program.name}`
+          )}
         </button>
       ))}
     </div>
