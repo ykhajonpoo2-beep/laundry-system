@@ -690,6 +690,7 @@ export async function processOmisePayment(
           price: Number(session.amount),
           endTime: Date.now() + duration * 1000,
           isFree: false,
+          adminTest: false,
           cycleId,
         };
       });

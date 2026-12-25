@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { randomUUID } from "node:crypto";
 import { getMachines, saveMachines, markEsp32Seen } from "@/lib/machineDB";
 import { verifyAdminSession, COOKIE_NAME } from "@/lib/adminAuth";
+import { getMachinePaymentReservation } from "@/lib/machinePaymentReservation";
 
 function maxProgramForMachine(id: number) {
   if (id >= 1 && id <= 4) return 7;
@@ -49,6 +50,13 @@ export async function GET(req: Request) {
     return NextResponse.json({
       command: machine.command || "none",
       program: machine.program || null,
+      cycleId:
+        machine.command === "start"
+          ? machine.cycleId ?? null
+          : null,
+      adminTest:
+        machine.command === "start" &&
+        machine.adminTest === true,
     });
   } catch (err) {
     console.error("machine-command GET error", err);
@@ -165,6 +173,20 @@ export async function POST(req: Request) {
     let updatedMachine: any = { ...machine };
 
     if (command === "start") {
+      const reservation =
+        await getMachinePaymentReservation(machineId);
+
+      if (reservation && reservation.status !== "released") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "เครื่องมี Payment Reservation ที่ยังไม่ถูกปล่อย",
+            reservationStatus: reservation.status,
+          },
+          { status: 409 }
+        );
+      }
+
       const programId = Number(body.programId);
       const maxProgram = maxProgramForMachine(machineId);
 

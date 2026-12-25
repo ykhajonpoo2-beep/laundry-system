@@ -81,7 +81,7 @@ export async function reserveMachinePayment(
   const result = await collection.updateOne(
     {
       _id: machineId,
-      status: { $in: ["charge_created", "uncertain", "released"] },
+      status: "released",
     },
     {
       $set: {
@@ -198,25 +198,43 @@ export async function releaseMachinePaymentReservation(
   confirmedSafeToRelease: boolean,
   reason: string
 ) {
+  if (!Number.isInteger(machineId) || machineId < 1) {
+    throw new Error("Invalid machineId");
+  }
+
+  if (!reservationToken) {
+    throw new Error("Missing reservationToken");
+  }
+
   if (confirmedSafeToRelease !== true) {
-    throw new Error(
-      "ไม่อนุญาตให้ปล่อยการจองโดยไม่มีการยืนยันความปลอดภัย"
-    );
+    throw new Error("Reservation release safety was not confirmed");
+  }
+
+  if (expectedStatus !== "started") {
+    throw new Error("Only a started reservation can be released");
   }
 
   if (!reason.trim()) {
-    throw new Error("กรุณาระบุเหตุผลในการปล่อยการจอง");
+    throw new Error("Release reason is required");
   }
 
-  return updateMachineReservation(
-    machineId,
-    reservationToken,
-    expectedStatus,
-    "released",
-    { releaseReason: reason }
-  );
-}
+  const collection = await getCollection();
 
+  const result = await collection.updateOne(
+    {
+      _id: machineId,
+      reservationToken,
+      status: "started",
+    },
+    {
+      $set: {
+        status: "released",
+      },
+    }
+  );
+
+  return result.modifiedCount === 1;
+}
 export async function getMachinePaymentReservation(
   machineId: number
 ) {

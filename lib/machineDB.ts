@@ -249,6 +249,88 @@ export async function saveMachines(
   await redis.set("machines", JSON.stringify(machines));
 }
 
+/**
+ * อัปเดตข้อมูลเครื่องแบบ Atomic โดยตรวจสอบ machineId,
+ * cycleId และสถานะเดิมภายใน Redis ก่อนเขียนข้อมูล
+ */
+export async function updateMachineForCycle(
+  machineId: number,
+  cycleId: string,
+  expectedStatus: MachineStatus,
+  updates: {
+    status?: MachineStatus;
+    command?: string;
+    endTime?: number | null;
+    remainingTime?: number;
+    timeLeft?: number;
+    program?: number | null;
+    isFree?: boolean;
+    overtime?: boolean;
+  }
+): Promise<boolean> {
+  if (!Number.isInteger(machineId) || machineId < 1 || machineId > 12) {
+    throw new Error("Invalid machineId");
+  }
+
+  if (!cycleId || !cycleId.trim()) {
+    throw new Error("Missing cycleId");
+  }
+
+  if (!updates || Object.keys(updates).length === 0) {
+    throw new Error("Missing machine updates");
+  }
+
+  await ensureRedisConnected();
+
+  const script = `
+    local raw = redis.call("GET", KEYS[1])
+
+    if not raw then
+      return -1
+    end
+
+    local machines = cjson.decode(raw)
+
+    if type(machines) ~= "table" then
+      return -1
+    end
+
+    for _, machine in ipairs(machines) do
+      if tonumber(machine.id) == tonumber(ARGV[1]) then
+        if machine.cycleId ~= ARGV[2] then
+          return 0
+        end
+
+        if machine.status ~= ARGV[3] then
+          return 0
+        end
+
+        local updates = cjson.decode(ARGV[4])
+
+        for key, value in pairs(updates) do
+          machine[key] = value
+        end
+
+        redis.call("SET", KEYS[1], cjson.encode(machines))
+        return 1
+      end
+    end
+
+    return -1
+  `;
+
+  const result = await redis.eval(script, {
+    keys: ["machines"],
+    arguments: [
+      String(machineId),
+      cycleId,
+      expectedStatus,
+      JSON.stringify(updates),
+    ],
+  });
+
+  return Number(result) === 1;
+}
 // ----------------------
 // ESP32 HEARTBEAT
 // ----------------------
@@ -268,19 +350,27 @@ export async function getEsp32LastSeen(
 ): Promise<Record<number, number | null>> {
   await ensureRedisConnected();
 
-  const entries = await Promise.all(
-    machineIds.map(async (id) => {
-      const value = await redis.get(`esp32:lastSeen:${id}`);
-      const timestamp = value === null ? null : Number(value);
+  if (machineIds.length === 0) {
+    return {};
+  }
 
-      return [
-        id,
-        timestamp !== null && Number.isFinite(timestamp)
-          ? timestamp
-          : null,
-      ] as const;
-    })
+  const keys = machineIds.map(
+    (id) => `esp32:lastSeen:${id}`
   );
+
+  const values = await redis.mGet(keys);
+
+  const entries = machineIds.map((id, index) => {
+    const value = values[index];
+    const timestamp = value === null ? null : Number(value);
+
+    return [
+      id,
+      timestamp !== null && Number.isFinite(timestamp)
+        ? timestamp
+        : null,
+    ] as const;
+  });
 
   return Object.fromEntries(entries);
 }

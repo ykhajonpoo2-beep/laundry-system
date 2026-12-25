@@ -6,7 +6,7 @@
 const char* serverUrl =
   "https://laundry-system-one.vercel.app";
 
-#define MACHINE_ID 5
+#define MACHINE_ID 1
 
 const int powerPin = 4;
 const int jogA = 5;
@@ -33,7 +33,7 @@ struct ProgramConfig {
   int rev;
 };
 
-// ค่าเริ่มต้น JOG / TEMP / REV ตามที่ยืนยัน
+// ค่าเริ่มต้น JOG / RINSE / TEMP / REV ตามที่ยืนยัน
 const ProgramConfig washer9[] = {
   {1020, 4,  0, 0, 3},  // 1 ซักด่วน น้ำเย็น 17 นาที
   {1140, 4,  0, 2, 3},  // 2 ซักด่วน น้ำอุ่น 22 นาที
@@ -46,26 +46,26 @@ const ProgramConfig washer9[] = {
 
 const ProgramConfig washer15_id5[] = {
   {2700, 5, 0, 0, 0},   // 1 ซักด่วน น้ำอุ่น 45 นาที
-  {3600, 1, 4, 2, 4},   // 2 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 1, 4, 0, 4},   // 3 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 1, 4, 1, 4},   // 4 ซักทั่วไป น้ำเย็น 60 นาที
+  {3600, 4, 3, 0, 0},   // 2 ซักทั่วไป น้ำเย็น 60 นาที  {3600, 1, 4, 2, 4}
+  {3600, 4, 3, 2, 0},   // 3 ซักทั่วไป น้ำอุ่น 60 นาที  {3600, 1, 4, 0, 4}
+  {3600, 1, 4, 1, 4},   // 4 ซักทั่วไป น้ำร้อน 60 นาที  
   {3600, 4, 3, 0, 0}    // 5 ผ้านวม น้ำเย็น 60 นาที
 };
 
 const ProgramConfig washer15_id6[] = {
-  {2700, 5, 0, 0, 0},   // 1 ซักด่วน น้ำอุ่น 45 นาที
-  {3600, 1, 0, 0, 0},   // 2 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 1, 0, 1, 1},   // 3 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 1, 0, 2, 2},   // 4 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 4, 0, 0, 0}    // 5 ผ้านวม น้ำเย็น 60 นาที
+  {2700, 2, 4, 0, 4},   // 1 ซักด่วน น้ำอุ่น 45 นาที
+  {3600, 4, 4, 0, 0},   // 2 ซักทั่วไป น้ำเย็น 60 นาที  {3600, 1, 0, 0, 0}
+  {3600, 4, 4, 2, 0},   // 3 ซักทั่วไป น้ำอุ่น 60 นาที {3600, 1, 0, 1, 1}
+  {3600, 1, 4, 5, 4},   // 4 ซักทั่วไป น้ำร้อน 60 นาที
+  {3600, 4, 4, 0, 0}    // 5 ผ้านวม น้ำเย็น 60 นาที
 };
 
 const ProgramConfig washer25[] = {
-  {2700, 4, 0, 0, 3},    // 1 ซักด่วน น้ำอุ่น 45 นาที
-  {3600, 1, 0, 2, 3},    // 2 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 12, 0, 2, 0},   // 3 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 4, 0, 0, 3},    // 4 ซักทั่วไป น้ำเย็น 60 นาที
-  {3600, 1, 0, 2, 3}     // 5 ผ้านวม น้ำเย็น 60 นาที
+  {2700, 0, 0, 0, 0},    // 1 ซักด่วน น้ำอุ่น 45 นาที 
+  {3600, 2, 4, 0, 0} ,    // 2 ซักทั่วไป น้ำเย็น 60 นาที id7 เพิ่ม jog 1
+  {3600, 2, 4, 2, 0} ,   // 3 ซักทั่วไป น้ำอุ่น 60 นาที id7 เพิ่ม jog 1
+  {3600, 5, 4, 1, 4},    // 4 ซักทั่วไป น้ำร้อน 60 นาที  jog rinse temp rev id7 เพิ่ม jog 1
+  {3600, 2, 4, 0, 0}     // 5 ผ้านวม น้ำเย็น 60 นาที id7 เพิ่ม jog 1
 };
 
 const ProgramConfig dryer9[] = {
@@ -111,30 +111,30 @@ void pulsePin(int pin, int ms = 300) {
     // A จากก่อน
     digitalWrite(jogB, HIGH);
 
-    delay(150);
+    delay(100);
 
     // B จากตาม ขณะ A ยังจากอยู่
     digitalWrite(jogA, HIGH);
 
-    delay(150);
+    delay(100);
 
     // B กลับก่อน
     digitalWrite(jogB, LOW);
 
-    delay(150);
+    delay(100);
 
     // A กลับทีหลัง
     digitalWrite(jogA, LOW);
 
-    delay(150);
+    delay(100);
   }
 }void pulseMultiple(
   int pin,
   int count
 ) {
   for (int i = 0; i < count; i++) {
-    pulsePin(pin, 250);
-    delay(500);
+    pulsePin(pin, 1000); //เพิ่มจาก 250 ให้เครื่อง 3,4
+    delay(2000);  //เพิ่มจาก 250 ให้เครื่อง 3,4
   }
 }void runWashSequence(
   int jogCount,
@@ -145,7 +145,7 @@ void pulsePin(int pin, int ms = 300) {
   Serial.println("POWER");
   pulsePin(powerPin, 250);
 
-  delay(3000);
+  delay(4000);
 
   Serial.println("JOG");
   jogSequence(jogCount);
@@ -165,15 +165,19 @@ void pulsePin(int pin, int ms = 300) {
   Serial.println("REV");
   pulseMultiple(revPin, revCount);
 
-  delay(1000);
+  delay(3000); //เพิ่มจาก 250 
 
   Serial.println("START");
-  pulsePin(startPin, 250);
+  pulsePin(startPin, 1000); // เพิ่มจาก 250 ให้เครื่อง 6
 }bool overrunAlertSent = false;
 bool finishReported = false;
 bool finishPending = false;
 unsigned long lastDoneNotifyAttempt = 0;
 int currentProgramId = 0;
+String currentCycleId = "";
+bool startNotifyPending = false;
+unsigned long lastStartedNotifyAttempt = 0;
+int currentDurationSeconds = 0;
 
 void startMachine(int duration) {
   Serial.println("START MACHINE");
@@ -246,6 +250,11 @@ void clearCommand(const String& ackCommand) {
 
 // ----------------------
 bool notifyMachineDone() {
+  if (currentCycleId.length() == 0) {
+    Serial.println("DONE REJECTED: MISSING CYCLE ID");
+    return false;
+  }
+
   HTTPClient http;
   http.setTimeout(5000);
 
@@ -256,9 +265,8 @@ bool notifyMachineDone() {
   http.addHeader("x-esp32-token", ESP32_API_TOKEN);
 
   String body =
-    "{\"machineId\":" +
-    String(MACHINE_ID) +
-    "}";
+    "{\"machineId\":" + String(MACHINE_ID) +
+    ",\"cycleId\":\"" + currentCycleId + "\"}";
 
   int code = http.POST(body);
 
@@ -291,7 +299,12 @@ void notifyPower() {
   http.end();
 }
 
-void notifyStarted(int duration) {
+bool notifyStarted(int duration, const String& cycleId) {
+  if (cycleId.length() == 0) {
+    Serial.println("STARTED REJECTED: MISSING CYCLE ID");
+    return false;
+  }
+
   HTTPClient http;
   http.setTimeout(5000);
 
@@ -303,7 +316,8 @@ void notifyStarted(int duration) {
 
   String body =
     "{\"machineId\":" + String(MACHINE_ID) +
-    ",\"duration\":" + String(duration) + "}";
+    ",\"duration\":" + String(duration) +
+    ",\"cycleId\":\"" + cycleId + "\"}";
 
   int code = http.POST(body);
 
@@ -311,6 +325,32 @@ void notifyStarted(int duration) {
   Serial.println(code);
 
   http.end();
+
+  return code == 200;
+}
+
+void checkStartedNotify() {
+  if (!startNotifyPending || currentCycleId.length() == 0) {
+    return;
+  }
+
+  if (
+    lastStartedNotifyAttempt != 0 &&
+    millis() - lastStartedNotifyAttempt < 10000UL
+  ) {
+    return;
+  }
+
+  lastStartedNotifyAttempt = millis();
+
+  Serial.println("SENDING MACHINE STARTED");
+
+  if (notifyStarted(currentDurationSeconds, currentCycleId)) {
+    startNotifyPending = false;
+    Serial.println("MACHINE STARTED CONFIRMED");
+  } else {
+    Serial.println("STARTED NOTIFY FAILED - RETRY IN 10 SECONDS");
+  }
 }
 void notifyPaused() {
   HTTPClient http;
@@ -401,6 +441,10 @@ void checkCommand() {
     lastDoneNotifyAttempt = 0;
 
     currentProgramId = 0;
+    currentCycleId = "";
+    startNotifyPending = false;
+    lastStartedNotifyAttempt = 0;
+    currentDurationSeconds = 0;
 
     Serial.println("POWER: MACHINE STATE RESET");
 
@@ -480,12 +524,53 @@ void checkCommand() {
       return;
     }
 
+    int cyclePos = payload.indexOf("\"cycleId\":\"");
+
+    if (cyclePos < 0) {
+      Serial.println("ERROR: MISSING CYCLE ID");
+      clearCommand("start");
+      return;
+    }
+
+    int cycleStart = cyclePos + 11;
+    int cycleEnd = payload.indexOf("\"", cycleStart);
+
+    if (cycleEnd <= cycleStart) {
+      Serial.println("ERROR: INVALID CYCLE ID");
+      clearCommand("start");
+      return;
+    }
+
+    String receivedCycleId =
+      payload.substring(cycleStart, cycleEnd);
+
+    if (
+      !receivedCycleId.startsWith("omise_") &&
+      !receivedCycleId.startsWith("admin_")
+    ) {
+      Serial.println("ERROR: UNKNOWN CYCLE ID");
+      clearCommand("start");
+      return;
+    }
+
+    currentCycleId = receivedCycleId;
+
     if (runProgramById(programId)) {
       currentProgramId = programId;
+      currentDurationSeconds = cfg.durationSeconds;
 
-      notifyStarted(cfg.durationSeconds);
+      startNotifyPending = true;
+      lastStartedNotifyAttempt = 0;
+
+      checkStartedNotify();
 
       Serial.println("PROGRAM STARTED");
+
+      clearCommand("start");
+       } else {
+      currentCycleId = "";
+      currentDurationSeconds = 0;
+      startNotifyPending = false;
 
       clearCommand("start");
     }
@@ -574,6 +659,17 @@ void checkFinish() {
         finishPending = true;
       }
     }
+  }
+
+  // ไม่ส่ง completion ที่ไม่มี cycleId
+  if (
+    finishPending &&
+    !finishReported &&
+    currentCycleId.length() == 0
+  ) {
+    Serial.println("DONE NOT SENT: MISSING CYCLE ID");
+    finishPending = false;
+    finishReported = true;
   }
 
   // Retry แจ้งเครื่องเสร็จทุก 10 วินาที
@@ -682,7 +778,7 @@ void loop() {
 
   return;
 }
-  if (millis() - lastPoll > 3000) {
+  if (millis() - lastPoll > 40000) {
     lastPoll = millis();
     checkCommand();
   }
@@ -709,6 +805,8 @@ Serial.println(doneState);
 
 Serial.print("LID PIN = ");
 Serial.println(lidState);
+
+checkStartedNotify();
 
 checkFinish();
 

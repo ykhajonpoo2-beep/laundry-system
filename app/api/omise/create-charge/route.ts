@@ -23,7 +23,11 @@ export async function POST(req: Request) {
 
     const machineId = Number(body.machineId);
 
-    if (!Number.isInteger(machineId) || machineId < 1) {
+    if (
+      !Number.isInteger(machineId) ||
+      machineId < 1 ||
+      machineId > 12
+    ) {
       return NextResponse.json(
         { success: false, error: "หมายเลขเครื่องไม่ถูกต้อง" },
         { status: 400 }
