@@ -210,8 +210,11 @@ export async function releaseMachinePaymentReservation(
     throw new Error("Reservation release safety was not confirmed");
   }
 
-  if (expectedStatus !== "started") {
-    throw new Error("Only a started reservation can be released");
+  if (
+    expectedStatus !== "started" &&
+    expectedStatus !== "charge_created"
+  ) {
+    throw new Error("Reservation status cannot be released");
   }
 
   if (!reason.trim()) {
@@ -224,7 +227,7 @@ export async function releaseMachinePaymentReservation(
     {
       _id: machineId,
       reservationToken,
-      status: "started",
+      status: expectedStatus,
     },
     {
       $set: {

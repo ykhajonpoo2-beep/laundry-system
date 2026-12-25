@@ -485,7 +485,9 @@ useEffect(() => {
 
   if (!uiExpireAt) return;
 
-  const timer = setInterval(() => {
+  let expiryHandled = false;
+
+  const timer = setInterval(async () => {
 
     const remain = Math.floor(
       (uiExpireAt - Date.now()) / 1000
@@ -494,8 +496,40 @@ useEffect(() => {
     if (remain <= 0) {
       clearInterval(timer);
       setTimeLeft(0);
+
+      if (expiryHandled) return;
+      expiryHandled = true;
+
       setQrCodeUrl(null);
-      setPaymentMessage("QR หมดอายุแล้ว กำลังตรวจสอบสถานะการชำระเงินกับระบบ กรุณารอสักครู่");
+      setPaymentMessage("QR หมดอายุแล้ว กำลังปลด Reservation...");
+
+      try {
+        const response = await fetch("/api/payment-session/cancel", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            machineId: Number(id),
+            chargeId,
+            reason: "expired",
+          }),
+        });
+
+        if (response.ok) {
+          router.replace(`/machine/${id}`);
+          return;
+        }
+
+        setPaymentMessage(
+          "QR หมดอายุแล้ว ระบบกำลังตรวจสอบสถานะการชำระเงิน กรุณารอสักครู่"
+        );
+      } catch {
+        setPaymentMessage(
+          "ไม่สามารถปลด Reservation ได้ กรุณารอสักครู่เพื่อตรวจสอบสถานะ"
+        );
+      }
+
       return;
     }
 
@@ -505,7 +539,7 @@ useEffect(() => {
 
   return () => clearInterval(timer);
 
-}, [uiExpireAt, id, router]);
+}, [uiExpireAt, id, router, chargeId]);
 
 useEffect(() => {
   if (!chargeId || paid || manualReview) return;
